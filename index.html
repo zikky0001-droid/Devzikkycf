@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT test</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;margin:16px}input,button{font:inherit;padding:10px;width:100%;box-sizing:border-box;margin-bottom:8px}pre{white-space:pre-wrap;word-break:break-word;font-size:12px}</style>
+<form id="f"><input id="u" placeholder="Paste YouTube link" required><button>Test</button></form>
+<pre id="o"></pre>
+<script>
+f.onsubmit = async e => {
+  e.preventDefault();
+  o.textContent = 'Testing (max 30s)...';
+  try {
+    const r = await fetch('/api/test?url=' + encodeURIComponent(u.value));
+    o.textContent = 'HTTP ' + r.status + '\n\n' + await r.text();
+  } catch (err) {
+    o.textContent = 'Request failed: ' + (err.stack || err);
+  }
+};
+</script>

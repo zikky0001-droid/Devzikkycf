@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/test.js": {
+      "maxDuration": 40,
+      "includeFiles": "node_modules/{simple-ytdl-core,jsdom,bgutils-js}/**"
+    }
+  }
+}
