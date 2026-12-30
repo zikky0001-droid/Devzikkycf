@@ -2,13 +2,14 @@
   "name": "yt-test",
   "version": "2.0.0",
   "private": true,
-  "scripts": { "build": "node scripts/get-ytdlp.js" },
+  "scripts": {
+    "build": "node scripts/get-ytdlp.js",
+    "start": "node render.js"
+  },
   "dependencies": {
     "@distube/ytdl-core": "latest",
     "youtubei.js": "latest"
   },
-  "scripts": {
-  "start": "node render.js"
-},
   "engines": { "node": "24.x" }
 }
+
