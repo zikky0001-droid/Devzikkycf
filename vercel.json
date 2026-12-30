@@ -1,9 +1,8 @@
 {
   "functions": {
     "api/test.js": {
-      "maxDuration": 40,
-      "includeFiles": "node_modules/**"
+      "maxDuration": 60,
+      "includeFiles": "{bin/**,node_modules/@distube/ytdl-core/**}"
     }
   }
 }
-
