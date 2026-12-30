@@ -470,7 +470,86 @@ module.exports = async (req, res) => {
       if (r.ok) {
         log(`✅ ${dep} — resolved at ${r.path}${inPkg ? '' : '  [NOT listed in package.json!]'}`);
       } else {
-        log(`❌ ${dep} — NOT INSTALLED. in package.json: ${inPkg ? 'YES (listed, but missing in node_modules → npm install likely failed or stale build cache)' : 'NO'}\n   hint: add "${dep}" to dependencies, push, then Render →
+        log(`❌ ${dep} — NOT INSTALLED. in package.json: ${inPkg ? 'YES (listed, but missing in node_modules → npm install likely failed or stale build cache)' : 'NO'}\n   hint: add "${dep}" to dependencies, push, then Render → Manual Deploy → Clear build cache & deploy. Check build logs for npm ERR!\n${inspectError(r.error, 600)}`);
+      }
+    }
+
+    if (depStatus['youtubei.js']) {
+      log('\n═══ PRELOAD youtubei.js (fix ESM race with simple-ytdl-core) ═══');
+      try {
+        await withTimeout(import('youtubei.js'), PER_ENGINE_TIMEOUT, 'preload youtubei.js');
+        log('✅ youtubei.js main loaded');
+        try {
+          const req2 = createRequire(__filename);
+          req2('youtubei.js/dist/src/platform/node.js');
+          log('✅ youtubei.js platform/node subpath loaded');
+        } catch (e) {
+          log(`ℹ platform/node subpath preload skipped: ${inspectError(e, 400)}`);
+        }
+      } catch (e) {
+        log(`❌ preload youtubei.js failed: ${inspectError(e, 1200)}`);
+      }
+    }
+
+    log('\n═══ PHASE 1: probes (parallel, 30s timeout each) ═══');
+    const results = await Promise.all(ENGINES.map(engine => runProbe(engine, id, log)));
+    const ready = results.filter(r => r.ok);
+
+    log(`\n═══ PHASE 1 SUMMARY: ${ready.length}/${ENGINES.length} engines ready ═══`);
+    for (const r of results) {
+      log(`${r.ok ? '✅' : '❌'} ${r.engine.name} — ${r.ok ? 'ready' : 'failed'} (${r.duration}ms)`);
+    }
+
+    const missingDepsCount = REQUIRED_DEPS.filter(d => !depStatus[d]).length;
+    const allMissing = missingDepsCount === REQUIRED_DEPS.length;
+
+    if (!ready.length) {
+      log('\n═══ PHASE 2: skipped — no engine ready ═══');
+      if (allMissing) {
+        log('VERDICT: ❌ ALL DEPENDENCIES MISSING in node_modules. This is a build/package.json problem, NOT an IP block. Update package.json, push, clear build cache, redeploy, and check Render build logs.');
+      } else {
+        log('VERDICT: ❌ all installed engines failed at probe/extraction → likely datacenter IP block (Render IP rejected by YouTube) or YouTube API change. Read each error above.');
+      }
+    } else {
+      log(`\n═══ PHASE 2: downloads (sequential, ${PER_DOWNLOAD_TIMEOUT}ms max each, ${Math.max(0, deadline - Date.now())}ms global budget left) ═══`);
+      ready.sort((a, b) => a.duration - b.duration);
+
+      for (const r of ready) {
+        const remaining = deadline - Date.now();
+        if (remaining < MIN_DOWNLOAD_BUDGET) {
+          log(`⏰ SKIP ${r.engine.name}: only ${remaining}ms budget left (need ${MIN_DOWNLOAD_BUDGET}ms)`);
+          continue;
+        }
+        const perTimeout = Math.min(PER_DOWNLOAD_TIMEOUT, remaining - 1000);
+        log(`\n▶ DOWNLOAD ATTEMPT: ${r.engine.name} (timeout ${perTimeout}ms)`);
+        const t0 = Date.now();
+        try {
+          const bytes = await downloadWithTimeout(r.engine, r.probed, id, perTimeout);
+          const dur = Date.now() - t0;
+          log(`✅ DOWNLOAD SUCCESS: ${r.engine.name} — ${bytes} bytes in ${dur}ms`);
+          ok = true;
+          successEngine = r.engine.name;
+          break;
+        } catch (error) {
+          const dur = Date.now() - t0;
+          log(`❌ DOWNLOAD FAIL: ${r.engine.name} in ${dur}ms\n${inspectError(error, 2000)}`);
+        }
+      }
+
+      if (!ok) {
+        log('\nVERDICT: ❌ probes OK but ALL downloads failed → signed URLs likely IP-bound (minted for another IP), expired, or signature rejected. Read download errors above.');
+      } else {
+        log(`\nVERDICT: ✅ SUCCESS via ${successEngine}`);
+      }
+    }
+  }
+
+  log(`\nRESULT: ${ok ? '✅ SUCCESS' : '❌ FAILED'} in ${Date.now() - started}ms`);
+
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(out.join('\n'));
+};
 
 
-        
